@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="uk">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>Промінь Engine</title>
+  <link rel="stylesheet" href="./style.css" />
+  <body>
+    <header>
+      <strong><i data-lucide="aperture"></i> ПРОМІНЬ <small>ENGINE</small></strong>
+      <select id="demo" aria-label="Демо">
+        <option value="lab">Фізичний полігон</option>
+        <option value="flame">Вогняні літери</option>
+        <option value="game">Збери сфери</option>
+        <option value="motion">Анімації</option>
+        <option value="reflections">Відбиття</option>
+        <option value="studio">Дзеркало й світло</option>
+        <option value="empty">Нова сцена</option>
+      </select>
+      <button id="play"></button>
+      <button id="modelTab">Моделювання</button>
+      <button id="learn">Навчання</button>
+      <div class="tools">
+        <button id="exportGame" title="Експортувати автономну HTML-гру">HTML ↓</button>
+        <button id="load" title="Відкрити збережену сцену"><i data-lucide="folder-open"></i></button>
+        <button id="save"><i data-lucide="save"></i>Зберегти</button>
+        <button id="download" title="Експорт JSON"><i data-lucide="download"></i></button>
+        <button id="upload" title="Імпорт JSON"><i data-lucide="upload"></i></button>
+        <input hidden type="file" accept=".json" id="file" />
+      </div>
+    </header>
+    <main>
+      <aside id="left">
+        <h3><i data-lucide="shapes"></i>Додати</h3>
+        <div id="palette"></div>
+        <details id="library">
+          <summary>Префаби</summary>
+          <div id="templates"></div>
+        </details>
+        <h3><i data-lucide="layers"></i>Сцена <span id="count"></span></h3>
+        <div id="tree"></div>
+      </aside>
+      <section id="view">
+        <canvas></canvas>
+        <div id="stats"><b id="api"></b> <span id="fps"></span></div>
+        <div class="camera">
+          <button id="undo" title="Скасувати (Ctrl/⌘ Z)">↶</button>
+          <button id="redo" title="Повторити (Ctrl/⌘ Shift Z)">↷</button>
+          <button id="home" title="Початкова камера"><i data-lucide="focus"></i></button>
+          <button id="full" title="Розгорнути"><i data-lucide="maximize"></i></button>
+        </div>
+        <output id="hint"></output>
+        <output id="notice"></output>
+      </section>
+      <aside id="modelPanel"></aside>
+      <aside id="right">
+        <h3><i data-lucide="sliders-horizontal"></i>Інспектор</h3>
+        <div id="props"></div>
+        <h3><i data-lucide="waves"></i>Середовище</h3>
+        <div id="world"></div>
+      </aside>
+      <section id="logic">
+        <h3>
+          <i data-lucide="workflow"></i>Блоки логіки
+          <button id="add"><i data-lucide="plus"></i>Ланцюжок</button>
+        </h3>
+        <div id="rules"></div>
+      </section>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
