@@ -158,3 +158,73 @@ test('letter overrides round trip and reject invalid indices', () => {
   o.letters['32'] = { speed: 0 }
   assert.throws(() => sceneSchema.parse(title))
 })
+
+test('controller keeps jump state past apex and rejects a second jump', () => {
+  const game = run(demos.game)
+  step(game, 160)
+  const { controller: c } = game
+  game.emit('space')
+  step(game, 30)
+  assert.equal(c.state, 'air')
+  assert.ok(c.body.position.y > 2)
+  const vy = c.body.velocity.y
+  game.emit('space')
+  assert.equal(c.body.velocity.y, vy)
+  step(game, 12)
+  assert.equal(c.state, 'air')
+  step(game, 60)
+  assert.equal(c.state, 'idle')
+})
+test('only selected player moves and sprint and crouch change gait', () => {
+  const game = run({
+    ...demos.game,
+    objects: [...demos.game.objects, object('actor', 'friend', 2, 3, 1, 0.25)],
+  })
+  step(game, 15, 'KeyW', 'ShiftLeft')
+  assert.equal(game.controller.state, 'run')
+  assert.equal(game.physics.bodies.get('friend').position.z, 3)
+  step(game, 6, 'KeyC')
+  assert.equal(game.controller.state, 'crouch')
+  assert.ok(game.controller.body.offset < 0.7)
+  step(game, 6)
+  assert.equal(game.controller.body.offset, 0.95)
+})
+test('a moved overhead object prevents standing until it clears', () => {
+  const roof = { ...object('cube', 'roof', 5, 3, 1, 2.2), body: 'static' }
+  const game = run({ ...demos.game, objects: [...demos.game.objects, roof] })
+  step(game, 30, 'KeyC')
+  const b = game.physics.bodies.get('roof')
+  b.position.x = 0
+  step(game, 3)
+  assert.ok(game.controller.low)
+  b.position.x = 0.95
+  step(game, 3)
+  assert.ok(!game.controller.low)
+})
+test('restarting the same clip rewinds playback', () => {
+  const { animator } = character('#ffaa00')
+  animator.play('dance')
+  animator.update(0.35)
+  animator.restart('dance')
+  assert.equal(animator.current.time, 0)
+})
+test('static batches sleep and refresh after a block or physical movement', () => {
+  const scene = {
+    ...demos.empty,
+    objects: [object('cube', 'test')],
+    rules: [{ event: 'click', target: 'test', action: 'toggle' }],
+  }
+  const game = run(scene)
+  const frame = () => game.update(1 / 60, new Set())
+  assert.ok(frame())
+  assert.ok(!frame())
+  game.emit('click', 'test')
+  assert.ok(frame())
+  assert.ok(!frame())
+  const lab = run(demos.lab)
+  assert.ok(lab.update(1 / 60, new Set()))
+  const batch = new Cubes(80)
+  lab.models.get('box').data = { ...lab.models.get('box').data, roughness: 0.2 }
+  batch.update(lab.models, true)
+  assert.equal(batch.mesh.count, 18)
+})

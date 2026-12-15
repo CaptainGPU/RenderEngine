@@ -1,3 +1,5 @@
+import { Body } from 'cannon-es'
+import { Controller } from './controller.js'
 import { Physics } from './physics.js'
 
 export class Runtime {
@@ -7,12 +9,26 @@ export class Runtime {
     this.collected = new Set()
     this.time = 0
     this.physics = new Physics(scene.objects, (sensor, other) => this.emit('enter', other, sensor))
+    const player = scene.objects.find(
+      (o) =>
+        (scene.player === undefined || o.id === scene.player) &&
+        models.get(o.id).animator &&
+        this.physics.bodies.get(o.id)?.mass,
+    )
+    if (player)
+      this.controller = new Controller(
+        this.physics.bodies.get(player.id),
+        this.physics.world,
+        models.get(player.id).animator,
+      )
+    this.cubesChanged = true
     this.emit('start')
   }
   emit(event, source, sensor) {
     for (const rule of this.scene.rules) {
       const { target, action } = rule
       if (rule.event !== event || (event === 'click' && source !== target)) continue
+      this.cubesChanged = true
       const m = this.models.get(target)
       const b = this.physics.bodies.get(target)
       switch (action) {
@@ -24,12 +40,18 @@ export class Runtime {
           break
         case 'launch':
         case 'jump':
+          if (action === 'jump' && b === this.controller?.body && b) {
+            this.controller.jump()
+            break
+          }
           if (b?.mass) {
             b.wakeUp()
             if (action === 'jump') b.velocity.y = 5
             else b.velocity.set(0, 3, -16)
           }
           break
+        case 'air':
+        case 'crouch':
         case 'run':
         case 'wave':
         case 'dance':
@@ -48,6 +70,7 @@ export class Runtime {
           break
         case 'lift':
           if (b) {
+            if (this.controller?.body === b) this.controller.posture(false)
             b.position.y++
             b.wakeUp()
           } else m.root.position.y++
@@ -59,6 +82,7 @@ export class Runtime {
           m.root.rotation.set(0, (m.data.rotation * Math.PI) / 180, 0)
           m.root.scale.setScalar(m.data.scale)
           if (b) {
+            if (this.controller?.body === b) this.controller.posture(false)
             b.position.copy(b.initPosition)
             b.quaternion.copy(b.initQuaternion)
             b.velocity.setZero()
@@ -70,28 +94,18 @@ export class Runtime {
     }
   }
   update(dt, keys) {
+    const previous = this.movingCubes
+    this.movingCubes = false
     this.time += dt
-    const x = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
-    const z = Number(keys.has('KeyS')) - Number(keys.has('KeyW'))
-    for (const [id, m] of this.models) {
-      if (!m.animator) continue
-      const b = this.physics.bodies.get(id)
-      if (!b?.mass) continue
-      if (x || z || m.moving) {
-        m.moving = !!(x || z)
-        m.animator.play(m.moving ? 'walk' : 'idle')
-        b.wakeUp()
-        const speed = 4 / (Math.hypot(x, z) || 1)
-        b.velocity.x = x * speed
-        b.velocity.z = z * speed
-        if (m.moving) b.quaternion.setFromEuler(0, Math.atan2(x, z), 0)
-      }
-    }
+    this.controller?.update(keys)
     this.physics.step(dt)
     for (const [id, m] of this.models) {
       const b = this.physics.bodies.get(id)
+      if (m.data.type === 'cube' && (m.spin || m.pulse || (b?.mass && b.sleepState !== Body.SLEEPING)))
+        this.movingCubes = true
       if (b) {
         if (b.position.y < -8) {
+          if (this.controller?.body === b) this.controller.posture(false)
           b.position.copy(b.initPosition)
           b.velocity.setZero()
         }
@@ -102,5 +116,9 @@ export class Runtime {
       if (m.spin) m.root.rotateY(b ? this.time * 2 : dt * 2)
       if (m.pulse) m.root.scale.setScalar(m.data.scale * (1 + 0.15 * Math.sin(this.time * 4)))
     }
+    // Include the final transform on the frame when physics goes to sleep.
+    const dirty = this.cubesChanged || this.movingCubes || previous
+    this.cubesChanged = false
+    return !!dirty
   }
 }

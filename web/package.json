@@ -9,7 +9,10 @@
     "mcp": "node mcp.js",
     "test": "node --test tests/*.test.js",
     "smoke": "node tests/smoke.js",
-    "vulkan": "node vulkan.js"
+    "vulkan": "node vulkan.js",
+    "build:wasm": "node wasm/build.js",
+    "bench": "node tests/bench.js",
+    "samples": "npm run build && node samples.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

@@ -20,7 +20,15 @@ export const events = {
   space: 'Пробіл',
   enter: 'Вхід у тригер',
 }
-export const clips = { idle: 'Спокій', walk: 'Ходьба', run: 'Біг', wave: 'Привітання', dance: 'Танець' }
+export const clips = {
+  air: 'У повітрі',
+  crouch: 'Присідання',
+  idle: 'Спокій',
+  walk: 'Ходьба',
+  run: 'Біг',
+  wave: 'Привітання',
+  dance: 'Танець',
+}
 export const actions = {
   ...clips,
   score: 'Зібрати бал',
@@ -73,6 +81,9 @@ export const objectSchema = z.object({
   rotation: z.number().min(-360).max(360),
   body: z.enum(['none', 'static', 'dynamic', 'trigger']).default('none'),
   color: tint,
+  solid: z.boolean().optional(),
+  roughness: z.number().min(0).max(1).optional(),
+  metalness: z.number().min(0).max(1).optional(),
   clip: z.enum(Object.keys(clips)).optional(),
   rig: z.boolean().optional(),
   parts: z.array(partSchema).min(1).max(64).optional(),
@@ -103,8 +114,15 @@ export const ruleSchema = z.object({
   action: z.enum(Object.keys(actions)),
 })
 export const maxObjects = 80
+export const lightSettings = {
+  sunPower: z.number().min(0).max(6).optional(),
+  sunAngle: z.number().min(-180).max(180).optional(),
+  fill: z.number().min(0).max(2).optional(),
+}
 export const sceneSchema = z
   .object({
+    player: objectSchema.shape.id.nullable().optional(),
+    ...lightSettings,
     water: z.boolean(),
     reflections: z.boolean(),
     waves: z.number().min(0).max(2),
@@ -114,6 +132,13 @@ export const sceneSchema = z
   .refine((s) => {
     const ids = new Set(s.objects.map((o) => o.id))
     return (
+      (s.player == null ||
+        s.objects.some(
+          (o) =>
+            o.id === s.player &&
+            (o.type === 'actor' || (o.type === 'model' && o.rig)) &&
+            ['none', 'dynamic'].includes(o.body),
+        )) &&
       ids.size === s.objects.length &&
       s.rules.every((r) => ids.has(r.target)) &&
       s.objects.filter((o) => o.type === 'fire').length <= 8 &&
@@ -187,10 +212,11 @@ export const demos = {
     rules: [{ event: 'space', target: 'title', action: 'spin' }],
   },
   game: {
+    player: 'hero',
     ...base,
     objects: [
       platform(),
-      actor(),
+      { ...actor(), metalness: 0.32, roughness: 0.35 },
       ...fires(),
       ...[
         [-3, 2],
@@ -205,16 +231,34 @@ export const demos = {
     ],
   },
   motion: {
+    player: null,
     ...base,
     objects: [
       platform(),
       ...Object.keys(clips).map((clip, i) => ({
-        ...object('actor', 'actor' + i, (i - 2) * 1.85, 0, 1.3, 0.25),
+        ...object('actor', 'actor' + i, (i - 3) * 1.37, 0, 1.3, 0.25),
         clip,
-        color: ['#ef9971', '#39deac', '#67aff4', '#e8709f', '#ffbd35'][i],
+        color: ['#ef9971', '#39deac', '#67aff4', '#e8709f', '#ffbd35', '#c689ff', '#47cacf'][i],
       })),
     ],
     rules: [],
+  },
+  reflections: {
+    ...base,
+    waves: 0.42,
+    sunAngle: -45,
+    objects: [
+      ...['chrome', 'copper', 'satin'].map((id, i) => ({
+        ...object('orb', id, (i - 1) * 2.55, 0, 2.15, 1.12),
+        solid: true,
+        color: ['#effaff', '#ffab62', '#8ac7eb'][i],
+        metalness: [1, 0.9, 0.6][i],
+        roughness: [0.05, 0.28, 0.75][i],
+      })),
+      object('mirror', 'mirror', 0, -3.5, 1.65, 2.75),
+      ...fires(),
+    ],
+    rules: [{ event: 'space', target: 'copper', action: 'pulse' }],
   },
   studio: {
     ...base,
@@ -223,7 +267,7 @@ export const demos = {
       object('mirror', 'mirror', 0, -3, 1.4, 2.6),
       object('light', 'beam', 0, 0, 1, 5.8),
       object('actor', 'hero', -1, 0, 1.2, 0.25),
-      object('orb', 'ball', 1, 0, 1.3, 0.9),
+      { ...object('orb', 'ball', 1, 0, 1.3, 0.9), metalness: 0.55, roughness: 0.17 },
     ],
     rules: [{ event: 'start', target: 'hero', action: 'walk' }],
   },

@@ -470,3 +470,66 @@ button:disabled {
   cursor: default;
   opacity: 0.55;
 }
+#library {
+  padding: 10px;
+  border-block: 1px solid var(--line);
+}
+summary {
+  cursor: pointer;
+  color: var(--mint);
+}
+#templates > div {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+#templates button:first-child {
+  flex: 1;
+  justify-content: start;
+  overflow: hidden;
+}
+#undo,
+#redo {
+  font-size: 20px;
+}
+.playing #undo,
+.playing #redo,
+.modeling #undo,
+.modeling #redo {
+  display: none;
+}
+#exportGame {
+  color: var(--mint);
+}
+#props fieldset {
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  display: grid;
+  gap: 8px;
+}
+#props legend {
+  font-size: 12px;
+  color: var(--mint);
+}
+@media (max-width: 1180px) {
+  header {
+    gap: 5px;
+    padding-inline: 6px;
+  }
+  header small {
+    display: none;
+  }
+  .tools {
+    gap: 4px;
+  }
+}
+@media (max-width: 1050px) {
+  header {
+    height: auto;
+    min-height: 60px;
+    flex-wrap: wrap;
+  }
+}

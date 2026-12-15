@@ -1,3 +1,6 @@
+import { daylight } from './lighting.js'
+import { History, prefab, instantiate } from './editor.js'
+import { gameHTML } from './export.js'
 import {
   createIcons,
   Aperture,
@@ -98,19 +101,44 @@ function select(id) {
   selected = id
   render()
 }
+const history = new History()
+const snapshot = () => JSON.stringify({ scene, selected })
+function travel(redo) {
+  if (playing || document.body.classList.contains('modeling') || !scene) return
+  const state = history.move(snapshot(), redo)
+  if (!state) return
+  scene = state.scene
+  selected = state.selected
+  letter = 'all'
+  view.sync(scene)
+  render()
+}
+$('#undo').onclick = () => travel(false)
+$('#redo').onclick = () => travel(true)
+window.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.target.matches('input,select,textarea') || $('#tour')?.open) return
+  if (e.code === 'KeyZ' || e.code === 'KeyY') {
+    e.preventDefault()
+    travel(e.shiftKey || e.code === 'KeyY')
+  }
+})
 function change(fn) {
-  const before = structuredClone(scene)
+  const before = snapshot()
   fn()
   if (!sceneSchema.safeParse(scene).success) {
-    scene = before
-    selected = scene.objects[0]?.id
+    const state = JSON.parse(before)
+    scene = state.scene
+    selected = state.selected
     notify('Перевірте діапазон, кількість об’єктів або блоків')
-  }
+  } else if (before !== snapshot()) history.record(before)
   view.sync(scene)
   render()
 }
 function open(data) {
-  scene = structuredClone(sceneSchema.parse(data))
+  scene = sceneSchema.parse(data)
+  clearTimeout(timer)
+  $('#notice').textContent=''
+  history.clear()
   letter = 'all'
   playing = false
   selected = scene.objects.find((o) => o.type === 'actor')?.id ?? scene.objects[0]?.id
@@ -144,11 +172,71 @@ function titleOptions(o) {
     (custom ? '<button id="inherit">Як у всього напису</button>' : '')
   )
 }
+function materialOptions(o) {
+  if (['logo', 'light', 'mirror'].includes(o.type) || (o.type === 'orb' && o.body === 'trigger'))
+    return ''
+  const slider = (key, label, value) =>
+    '<label>' +
+    label +
+    '<input type="range" min="0" max="1" step="0.01" name="' +
+    key +
+    '" value="' +
+    value +
+    '"></label>'
+  return (
+    '<fieldset><legend>PBR</legend>' +
+    slider('roughness', 'Шорсткість', o.roughness ?? (o.type === 'orb' ? 0.24 : 1)) +
+    slider('metalness', 'Металевість', o.metalness ?? 0) +
+    '</fieldset>'
+  )
+}
+const libraryKey = 'promin-prefabs-v1'
+let templates = []
+try {
+  const list = JSON.parse(localStorage.getItem(libraryKey) ?? '[]')
+  templates = list.map((data) => sceneSchema.parse(data)).filter((data) => data.objects.length === 1)
+} catch {
+  notify('Не вдалося прочитати префаби')
+}
+function saveLibrary(next) {
+  try {
+    localStorage.setItem(libraryKey, JSON.stringify(next))
+    templates = next
+    $('#library').open = true
+    drawLibrary()
+  } catch {
+    notify('Недостатньо місця для префаба')
+  }
+}
+function drawLibrary() {
+  $('#templates').innerHTML =
+    templates
+      .map(
+        (t, i) =>
+          '<div><button data-copy="' +
+          i +
+          '">+ ' +
+          t.objects[0].id +
+          '</button><button title="Видалити префаб" data-remove="' +
+          i +
+          '">×</button></div>',
+      )
+      .join('') || '<p>Збережіть об’єкт в інспекторі</p>'
+}
+drawLibrary()
+$('#templates').onclick = ({ target }) => {
+  if (target.dataset.copy !== undefined)
+    change(() => (selected = instantiate(scene, templates[+target.dataset.copy])))
+  if (target.dataset.remove !== undefined)
+    saveLibrary(templates.filter((_, i) => i !== +target.dataset.remove))
+}
 function render() {
+  $('#undo').disabled = !history.past.length
+  $('#redo').disabled = !history.future.length
   document.body.classList.toggle('playing', playing)
   $('#play').innerHTML = playing ? icon('square') + 'Стоп' : icon('play') + 'Грати'
   $('#hint').textContent = playing
-    ? 'WASD · Пробіл — дія · Esc — стоп'
+    ? 'WASD · Shift — біг · C — присісти · Пробіл — дія · Esc — стоп'
     : 'Миша — огляд · Колесо — масштаб'
   $('#count').textContent = scene.objects.length
   $('#tree').innerHTML = scene.objects
@@ -205,19 +293,36 @@ function render() {
         o.body,
       ) +
       '</select></label>' +
+      (o.type === 'orb' && o.body !== 'trigger'
+        ? '<label>Суцільний колір<input type="checkbox" name="solid" ' +
+          (o.solid ? 'checked' : '') +
+          '></label>'
+        : '') +
+      materialOptions(o) +
+      '<button id="prefab">Зберегти префаб</button>' +
       '<button id="delete">' +
       icon('trash-2') +
       'Видалити</button>'
     : 'Додайте об’єкт'
+  if (o) $('#prefab').onclick = () => saveLibrary([...templates, prefab(scene, o.id)])
   if ($('#inherit')) $('#inherit').onclick = () => change(() => delete o.letters[letter])
   if (o)
     $('#delete').onclick = () =>
       change(() => {
+        if (scene.player === o.id) delete scene.player
         scene.objects = scene.objects.filter((x) => x !== o)
         scene.rules = scene.rules.filter((r) => r.target !== o.id)
         selected = scene.objects[0]?.id
       })
+  const players = scene.objects.filter(
+    (o) => (o.type === 'actor' || (o.type === 'model' && o.rig)) && ['none', 'dynamic'].includes(o.body),
+  )
   $('#world').innerHTML =
+    '<label>Гравець<select name="player"><option value="">Авто</option><option value="!" ' +
+    (scene.player === null ? 'selected' : '') +
+    '>Немає</option>' +
+    options(Object.fromEntries(players.map((o) => [o.id, o.id])), scene.player) +
+    '</select></label>' +
     ['water', 'reflections']
       .map(
         (k, i) =>
@@ -232,7 +337,29 @@ function render() {
       .join('') +
     '<label>Хвилі<input name="waves" type="range" min="0" max="2" step="0.05" value="' +
     scene.waves +
-    '"></label>'
+    '"></label>' +
+    [
+      ['sunPower', 'Сонце', 0, 6, 0.1],
+      ['sunAngle', 'Азимут °', -180, 180, 1],
+      ['fill', 'Заповнення', 0, 2, 0.05],
+    ]
+      .map(
+        ([name, label, min, max, step]) =>
+          '<label>' +
+          label +
+          '<input type="range" name="' +
+          name +
+          '" min="' +
+          min +
+          '" max="' +
+          max +
+          '" step="' +
+          step +
+          '" value="' +
+          (scene[name] ?? daylight[name]) +
+          '"></label>',
+      )
+      .join('')
   const targets = Object.fromEntries(scene.objects.map((o) => [o.id, o.id]))
   $('#rules').innerHTML = scene.rules
     .map(
@@ -297,11 +424,23 @@ $('#props').onchange = ({ target: t }) => {
       o.letters ??= {}
       dest = o.letters[letter] ??= {}
     }
-    dest[t.name] = t.type === 'number' ? t.valueAsNumber : t.value
+    if (t.name === 'body' && ['static', 'trigger'].includes(t.value) && scene.player === o.id)
+      delete scene.player
+    dest[t.name] =
+      t.type === 'checkbox'
+        ? t.checked
+        : ['number', 'range'].includes(t.type)
+          ? t.valueAsNumber
+          : t.value
   })
 }
 $('#world').onchange = ({ target: t }) =>
-  change(() => (scene[t.name] = t.type === 'checkbox' ? t.checked : t.valueAsNumber))
+  change(() => {
+    if (t.name === 'player') {
+      if (t.value === '') delete scene.player
+      else scene.player = t.value === '!' ? null : t.value
+    } else scene[t.name] = t.type === 'checkbox' ? t.checked : t.valueAsNumber
+  })
 $('#rules').onchange = ({ target: t }) =>
   change(() => (scene.rules[t.closest('.row').dataset.index][t.className] = t.value))
 $('#rules').onclick = (e) => {
@@ -355,6 +494,27 @@ $('#load').onclick = async () => {
     notify('Збережену сцену не знайдено')
   }
 }
+$('#exportGame').onclick = async ({ currentTarget: button }) => {
+  button.disabled = true
+  const level = structuredClone(scene)
+  try {
+    const res = await fetch('./game-bundle.js')
+    if (!res.ok) throw Error()
+    const script = await res.text()
+    if (!script.startsWith('/*!')) throw Error()
+    const a = document.createElement('a')
+    a.download = 'promin-game.html'
+    a.href = URL.createObjectURL(
+      new Blob([gameHTML(level, script)], { type: 'text/html;charset=utf-8' }),
+    )
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+  } catch {
+    notify('Не вдалося експортувати гру')
+  } finally {
+    button.disabled = false
+  }
+}
 $('#download').onclick = () => {
   const a = document.createElement('a')
   a.download = 'promin.json'
@@ -399,12 +559,14 @@ async function startModel(existing) {
             draft.objects.push(target)
           }
           Object.assign(target, settings)
+          if (!settings.rig && draft.player === target.id) delete draft.player
           if (!sceneSchema.safeParse(draft).success) return notify('Перевищено ліміт сцени')
           next = target.id
         }
         view.edit()
         document.body.classList.remove('modeling')
         if (next) {
+          history.record(snapshot())
           scene = draft
           selected = next
           view.sync(scene)

@@ -1,5 +1,46 @@
+import { build } from 'vite'
 import { readFileSync } from 'node:fs'
 import { readScene, saveScene } from './storage.js'
+const fontPlugin = {
+  name: 'title-font',
+  resolveId(id) {
+    if (id === 'virtual:title-font') return '\0title-font'
+  },
+  load(id) {
+    if (id !== '\0title-font') return
+    const font = JSON.parse(
+      readFileSync(
+        new URL(
+          './node_modules/three/examples/fonts/droid/droid_sans_bold.typeface.json',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    )
+    for (const key of Object.keys(font.glyphs)) {
+      if (!/^[a-zA-Zа-яА-ЯіІїЇєЄґҐ0-9 .!?-]$/.test(key)) delete font.glyphs[key]
+    }
+    return 'export default ' + JSON.stringify(font)
+  },
+}
+
+async function bundlePlayer() {
+  const result = await build({
+    configFile: false,
+    publicDir: false,
+    logLevel: 'error',
+    plugins: [fontPlugin],
+    build: { write: false, lib: { entry: 'player.js', formats: ['iife'], name: 'ProminPlayer' } },
+  })
+  const notices = [
+    'public/Droid-NOTICE.txt',
+    ...['three', 'cannon-es', 'zod'].map((name) => 'node_modules/' + name + '/LICENSE'),
+  ]
+    .map((path) => path + '\n' + readFileSync(new URL(path, import.meta.url), 'utf8'))
+    .join('\n')
+    .replaceAll('*/', '* /')
+  return '/*!\n' + notices + '\n*/\n' + result[0].output.find((chunk) => chunk.type === 'chunk').code
+}
 export default {
   base: './',
   optimizeDeps: {
@@ -7,26 +48,23 @@ export default {
   },
   server: { watch: { ignored: ['**/.local-scene.*'] } },
   plugins: [
+    fontPlugin,
     {
-      name: 'title-font',
-      resolveId(id) {
-        if (id === 'virtual:title-font') return '\0title-font'
+      name: 'standalone-game',
+      async generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'game-bundle.js', source: await bundlePlayer() })
       },
-      load(id) {
-        if (id !== '\0title-font') return
-        const font = JSON.parse(
-          readFileSync(
-            new URL(
-              './node_modules/three/examples/fonts/droid/droid_sans_bold.typeface.json',
-              import.meta.url,
-            ),
-            'utf8',
-          ),
-        )
-        for (const key of Object.keys(font.glyphs)) {
-          if (!/^[a-zA-Zа-яА-ЯіІїЇєЄґҐ0-9 .!?-]$/.test(key)) delete font.glyphs[key]
-        }
-        return 'export default ' + JSON.stringify(font)
+      configureServer(server) {
+        server.middlewares.use('/game-bundle.js', async (req, res, next) => {
+          if (req.url !== '/' || req.method !== 'GET') return next()
+          try {
+            res.setHeader('Content-Type', 'application/javascript')
+            res.setHeader('Cache-Control', 'no-store')
+            res.end(await bundlePlayer())
+          } catch (error) {
+            next(error)
+          }
+        })
       },
     },
     {

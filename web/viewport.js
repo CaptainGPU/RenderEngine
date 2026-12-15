@@ -1,3 +1,4 @@
+import { lighting, captureSky } from './lighting.js'
 import { Cubes } from './cubes.js'
 import { maxObjects } from './scene.js'
 import { FrameRate } from './fps.js'
@@ -24,6 +25,8 @@ export async function viewport(canvas, pick) {
   controls.maxPolarAngle = Math.PI / 2 - 0.04
   const scene = new T.Scene()
   landscape(scene)
+  const illuminate = lighting(scene)
+  captureSky(scene, renderer)
   const environment = water(scene)
   const models = new Map()
   const cubes = new Cubes(maxObjects)
@@ -51,28 +54,31 @@ export async function viewport(canvas, pick) {
     controls.target.set(0, logo ? 2 : 0.9, 0)
     controls.update()
   }
-  new ResizeObserver(() => {
+  function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
     renderer.setSize(w, h, false)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
-  }).observe(canvas)
+  }
+  resize()
+  new ResizeObserver(resize).observe(canvas)
   function sync(data, play = false, reframe = false) {
     resetFPS()
+    if (play || runtime) elapsed = 0
     runtime = null
     keys.clear()
     for (const [id, m] of models) {
       if (data.objects.includes(m.data) && m.snapshot === JSON.stringify(m.data)) {
-        if (m.dirty) {
+        if (play || m.dirty) {
           const o = m.data
           m.root.position.set(o.x, o.y, o.z)
           m.root.rotation.set(0, T.MathUtils.degToRad(o.rotation), 0)
           m.root.scale.setScalar(o.scale)
           m.root.visible = true
           m.spin = m.pulse = m.moving = false
-          m.animator?.play(o.clip ?? 'idle', 0)
+          m.animator?.restart(o.clip ?? 'idle')
         }
         m.dirty = play
         continue
@@ -98,6 +104,7 @@ export async function viewport(canvas, pick) {
     }
     cubes.update(models, true)
     environment(data)
+    illuminate(data)
     logo = data.objects.some((o) => o.type === 'logo')
     if (play) runtime = new Runtime(data, models)
     if (reframe) home()
@@ -139,8 +146,7 @@ export async function viewport(canvas, pick) {
     const dt = Math.min((now - last) / 1000, 0.1)
     last = now
     elapsed += dt
-    runtime?.update(dt, keys)
-    if (runtime) cubes.update(models)
+    if (runtime?.update(dt, keys)) cubes.update(models)
     if (!workshop)
       for (const m of models.values()) {
         m.animate?.(elapsed)
@@ -155,7 +161,9 @@ export async function viewport(canvas, pick) {
       const n = runtime.scene.objects.filter((o) => o.body === 'trigger').length
       const score = runtime.collected.size
       document.querySelector('#hint').textContent =
-        score === n ? 'Перемога! ' + n + ' / ' + n : 'WASD · Пробіл — стрибок · ' + score + ' / ' + n
+        score === n
+          ? 'Перемога! ' + n + ' / ' + n
+          : 'WASD · Shift — біг · C — присісти · Пробіл — стрибок · ' + score + ' / ' + n
     }
   })
   function edit(create) {

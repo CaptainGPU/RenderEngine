@@ -13,6 +13,7 @@
         <option value="flame">Вогняні літери</option>
         <option value="game">Збери сфери</option>
         <option value="motion">Анімації</option>
+        <option value="reflections">Відбиття</option>
         <option value="studio">Дзеркало й світло</option>
         <option value="empty">Нова сцена</option>
       </select>
@@ -20,6 +21,7 @@
       <button id="modelTab">Моделювання</button>
       <button id="learn">Навчання</button>
       <div class="tools">
+        <button id="exportGame" title="Експортувати автономну HTML-гру">HTML ↓</button>
         <button id="load" title="Відкрити збережену сцену"><i data-lucide="folder-open"></i></button>
         <button id="save"><i data-lucide="save"></i>Зберегти</button>
         <button id="download" title="Експорт JSON"><i data-lucide="download"></i></button>
@@ -31,6 +33,10 @@
       <aside id="left">
         <h3><i data-lucide="shapes"></i>Додати</h3>
         <div id="palette"></div>
+        <details id="library">
+          <summary>Префаби</summary>
+          <div id="templates"></div>
+        </details>
         <h3><i data-lucide="layers"></i>Сцена <span id="count"></span></h3>
         <div id="tree"></div>
       </aside>
@@ -38,6 +44,8 @@
         <canvas></canvas>
         <div id="stats"><b id="api"></b> <span id="fps"></span></div>
         <div class="camera">
+          <button id="undo" title="Скасувати (Ctrl/⌘ Z)">↶</button>
+          <button id="redo" title="Повторити (Ctrl/⌘ Shift Z)">↷</button>
           <button id="home" title="Початкова камера"><i data-lucide="focus"></i></button>
           <button id="full" title="Розгорнути"><i data-lucide="maximize"></i></button>
         </div>

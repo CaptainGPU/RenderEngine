@@ -1,3 +1,4 @@
+import { batchedCube } from './cubes.js'
 import { partMesh, riggedModel } from './parts.js'
 import { FontLoader } from 'three/addons/loaders/FontLoader.js'
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js'
@@ -213,6 +214,7 @@ export function model(data) {
     mesh(root, new T.CylinderGeometry(0.24, 2.7, 6.4, 48, 1, true), beam, 0, -3.2)
   }
   if (type === 'logo') result.animate = title(root, data)
+  if (type === 'cube' && !batchedCube(data)) box(root, tint, 1, 1, 1, 0, 0, 0)
   if (type === 'platform') {
     const map = canvasMap(512, 512, (c) => {
       for (let i = 0; i < 16; i++)
@@ -228,17 +230,20 @@ export function model(data) {
       -Math.PI / 2
   }
   if (type === 'orb') {
-    const map = canvasMap(512, 256, (c) => {
-      for (let i = 0; i < 12; i++)
-        for (let j = 0; j < 6; j++) {
-          c.fillStyle = (i + j) % 2 ? tint : '#f5fbff'
-          c.fillRect((i * 512) / 12, (j * 256) / 6, 44, 44)
-        }
-    })
+    const map =
+      data.solid || data.body === 'trigger'
+        ? null
+        : canvasMap(512, 256, (c) => {
+            for (let i = 0; i < 12; i++)
+              for (let j = 0; j < 6; j++) {
+                c.fillStyle = (i + j) % 2 ? tint : '#f5fbff'
+                c.fillRect((i * 512) / 12, (j * 256) / 6, 44, 44)
+              }
+          })
     const material =
       data.body === 'trigger'
         ? new T.MeshBasicMaterial({ color: tint, wireframe: true, transparent: true, opacity: 0.42 })
-        : new T.MeshStandardMaterial({ map, roughness: 0.24 })
+        : new T.MeshStandardMaterial({ map, color: data.solid ? tint : '#ffffff', roughness: 0.24 })
     mesh(root, new T.SphereGeometry(0.5, data.body === 'trigger' ? 12 : 40, 20), material)
   }
   if (type === 'rock') mesh(root, new T.DodecahedronGeometry(1), solid(tint)).scale.y = 0.7
@@ -278,6 +283,8 @@ export function model(data) {
   }
   root.traverse((child) => {
     if (child.material?.isMeshStandardMaterial) {
+      if (data.roughness !== undefined) child.material.roughness = data.roughness
+      if (data.metalness !== undefined) child.material.metalness = data.metalness
       child.receiveShadow = true
       child.castShadow = type !== 'light'
     }
@@ -294,7 +301,8 @@ export function landscape(scene) {
   scene.background = new T.Color('#477593')
   scene.fog = new T.FogExp2('#5686a0', 0.024)
   const sky = new T.MeshBasicNodeMaterial({ side: T.BackSide, fog: false })
-  sky.colorNode = mix(color('#83b7c7'), color('#0a1635'), positionWorld.y.div(40).clamp().pow(0.55))
+  const horizon = mix(color('#ffcf9e'), color('#6fb4d9'), positionWorld.y.div(21).clamp())
+  sky.colorNode = mix(horizon, color('#09183d'), positionWorld.y.div(72).clamp().pow(0.85))
   mesh(scene, new T.SphereGeometry(96, 40, 24), sky)
   const mountains = new T.InstancedMesh(new T.ConeGeometry(1, 1, 7), solid('#1d344c'), 80)
   const temp = new T.Object3D()
@@ -307,8 +315,5 @@ export function landscape(scene) {
     temp.updateMatrix()
     mountains.setMatrixAt(i, temp.matrix)
   }
-  scene.add(mountains, new T.HemisphereLight(0xd9edff, 0xb6a196, 1.65))
-  const sun = new T.DirectionalLight(0xffedd5, 2.3)
-  sun.position.set(4, 8, 5)
-  scene.add(sun)
+  scene.add(mountains)
 }

@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { readScene, saveScene } from './storage.js'
-import { objectSchema, ruleSchema, demos, clips, object } from './scene.js'
+import { lightSettings, objectSchema, ruleSchema, demos, clips, object } from './scene.js'
 import { z } from 'zod'
 
 const server = new McpServer({ name: 'render-engine', version: '0.1.0' })
@@ -20,6 +20,8 @@ server.registerTool(
       objects: z.array(objectSchema).optional(),
       remove: z.array(objectSchema.shape.id).optional(),
       rules: z.array(ruleSchema).optional(),
+      ...lightSettings,
+      player: objectSchema.shape.id.nullable().optional(),
       water: z.boolean().optional(),
       reflections: z.boolean().optional(),
       waves: z.number().min(0).max(2).optional(),
@@ -30,6 +32,7 @@ server.registerTool(
     const byId = new Map(scene.objects.map((o) => [o.id, o]))
     for (const id of remove) byId.delete(id)
     for (const o of objects) byId.set(o.id, o)
+    if (scene.player && !byId.has(scene.player)) delete scene.player
     return result(
       saveScene({
         ...scene,

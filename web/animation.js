@@ -9,12 +9,17 @@ export class Animator {
   play(name, fade = 0.25) {
     const next = this.actions.get(name)
     if (!next || next === this.current) return
-    this.current?.fadeOut(fade)
-    next
-      .reset()
-      .fadeIn(this.current ? fade : 0)
-      .play()
+    if (fade > 0) this.current?.fadeOut(fade)
+    else this.current?.stop()
+    next.reset().setEffectiveWeight(1).play()
+    if (this.current && fade > 0) next.fadeIn(fade)
     this.current = next
+  }
+  restart(name) {
+    this.mixer.stopAllAction()
+    this.current = null
+    this.play(name, 0)
+    this.mixer.update(0)
   }
   update(dt) {
     this.mixer.update(dt)
@@ -88,6 +93,20 @@ export function character(color, draw = true) {
           ),
         ]),
     ),
+    new T.AnimationClip('air', 1, [
+      swing('thigh1', -0.8, -0.5),
+      swing('shin1', 1, 0.8),
+      swing('arm-1', -1.5, -1.1),
+      swing('arm1', 1.1, 0.8),
+    ]),
+    new T.AnimationClip('crouch', 1, [
+      new T.NumberKeyframeTrack('hips.position[y]', [0, 1], [0.45, 0.45]),
+      swing('spine', 0.66, 0.67),
+      ...[-1, 1].flatMap((side) => [
+        swing('thigh' + side, -1.12, -1.12),
+        swing('shin' + side, 2.14, 2.14),
+      ]),
+    ]),
     new T.AnimationClip('wave', 1.6, [
       new T.NumberKeyframeTrack('arm1.rotation[z]', [0, 0.4, 0.7, 1, 1.3, 1.6], [0, 2.6, 2, 2.8, 2, 0]),
       new T.NumberKeyframeTrack('head.rotation[z]', [0, 0.8, 1.6], [0, 0.2, 0]),

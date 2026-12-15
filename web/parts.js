@@ -1,3 +1,4 @@
+import { boneOrder, skinWeights } from './wasm/weights.js'
 import { character } from './animation.js'
 import * as T from 'three/webgpu'
 
@@ -45,45 +46,22 @@ export function riggedModel(parts) {
     .makeScale(scale, scale, scale)
     .multiply(new T.Matrix4().makeTranslation(-center.x, -bounds.min.y, -center.z))
   const bones = rig.skeleton.bones
-  const index = (name) => bones.findIndex((b) => b.name === name)
+  if (boneOrder.some((name, i) => bones[i]?.name !== name)) throw Error('Unexpected humanoid bone order')
   meshes.forEach((mesh, i) => {
     const geo = mesh.geometry
     geo.applyMatrix4(mesh.matrix).applyMatrix4(fit)
     const pos = geo.attributes.position
-    const indices = [],
-      weights = []
-    for (let j = 0; j < pos.count; j++) {
-      const x = pos.getX(j),
-        y = pos.getY(j),
-        side = x < 0 ? '-1' : '1'
-      let a = 'spine',
-        b = 'head',
-        v = (y - 1.46) / 0.18
-      if (y < 0.94) {
-        a = 'shin' + side
-        b = 'thigh' + side
-        v = (y - 0.38) / 0.2
-        if (y > 0.76) {
-          a = b
-          b = 'hips'
-          v = (y - 0.76) / 0.18
-        }
+    const [indices, weights] = skinWeights(pos.array)
+    const override = boneOrder.indexOf(parts[i].bone)
+    if (override >= 0) {
+      weights.fill(0)
+      for (let j = 0; j < pos.count * 4; j += 4) {
+        indices[j] = override
+        weights[j] = 1
       }
-      if (Math.abs(x) > 0.27 && y > 0.72 && y < 1.58) {
-        a = 'spine'
-        b = 'arm' + side
-        v = (Math.abs(x) - 0.27) / 0.1
-      }
-      if (parts[i].bone && parts[i].bone !== 'auto') {
-        a = parts[i].bone
-        v = 0
-      }
-      v = T.MathUtils.clamp(v, 0, 1)
-      indices.push(index(a), index(b), 0, 0)
-      weights.push(1 - v, v, 0, 0)
     }
-    geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(indices, 4))
-    geo.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
+    geo.setAttribute('skinIndex', new T.BufferAttribute(indices, 4))
+    geo.setAttribute('skinWeight', new T.BufferAttribute(weights, 4))
     const skin = new T.SkinnedMesh(geo, mesh.material)
     skin.bind(rig.skeleton, new T.Matrix4())
     skin.frustumCulled = false
