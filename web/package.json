@@ -1,0 +1,25 @@
+{
+  "name": "render-engine-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "mcp": "node mcp.js",
+    "test": "node --test tests/*.test.js",
+    "smoke": "node tests/smoke.js",
+    "vulkan": "node vulkan.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "cannon-es": "^0.20.0",
+    "lucide": "^0.468.0",
+    "three": "^0.180.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0",
+    "vite": "^7.3.8"
+  }
+}

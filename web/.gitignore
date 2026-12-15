@@ -1,0 +1,3 @@
+dist/
+.local-scene.json
+.local-scene.*.tmp
